@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visualisasi Agglomerative Clustering — Bagusco</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f4f6f8; color: #1f2937; padding: 1.5rem 1rem 3rem; }
+    .container { max-width: 1180px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 1.5rem; }
+    header h1 { font-size: 1.8rem; color: #111827; margin-bottom: 0.35rem; }
+    header p { color: #6b7280; font-size: 0.95rem; }
+
+    .controls {
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+      padding: 1rem 1.25rem; margin-bottom: 1.25rem;
+      display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;
+    }
+    .control-group { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    label { font-size: 0.85rem; font-weight: 600; color: #374151; }
+    select, button {
+      padding: 0.5rem 0.85rem; border-radius: 8px; font-size: 0.88rem;
+      border: 1px solid #d1d5db; background: #fff; color: #1f2937; cursor: pointer;
+    }
+    button.primary { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 500; }
+    button.primary:hover:not(:disabled) { background: #1d4ed8; }
+    button.secondary:hover:not(:disabled) { background: #f3f4f6; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-banner {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
+      border-radius: 10px; padding: 0.85rem 1.15rem; margin-bottom: 1.25rem;
+      font-size: 0.93rem; line-height: 1.45;
+    }
+    .status-banner strong { color: #1d4ed8; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-bottom: 1.25rem; }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+      padding: 1.25rem; overflow: hidden;
+    }
+    .card h2 { font-size: 1.05rem; color: #111827; margin-bottom: 0.25rem; }
+    .card .sub { font-size: 0.8rem; color: #6b7280; margin-bottom: 0.85rem; }
+
+    svg.plot {
+      width: 100%; height: 320px; background: #fafafa;
+      border: 1px solid #e5e7eb; border-radius: 8px; display: block;
+    }
+    #scatterSvg { cursor: crosshair; }
+
+    .matrix-wrap { overflow-x: auto; }
+    table.matrix {
+      border-collapse: collapse; width: 100%; font-size: 0.82rem; text-align: center;
+    }
+    table.matrix th, table.matrix td {
+      border: 1px solid #e5e7eb; padding: 0.45rem 0.55rem; min-width: 52px;
+    }
+    table.matrix th { background: #f9fafb; color: #374151; font-weight: 600; }
+    table.matrix td.diag { background: #f3f4f6; color: #9ca3af; }
+    table.matrix td.min-cell {
+      background: #dcfce7; color: #166534; font-weight: 700; outline: 2px solid #16a34a; outline-offset: -2px;
+    }
+    table.matrix td.updated-cell { background: #fef9c3; color: #854d0e; font-weight: 600; }
+
+    .cut-panel {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 1rem;
+      margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid #e5e7eb;
+    }
+    .cut-panel input[type="range"] { flex: 1; min-width: 160px; }
+    .badge {
+      display: inline-block; background: #dbeafe; color: #1e40af;
+      padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+    }
+    .log-box {
+      font-size: 0.84rem; color: #374151; line-height: 1.55;
+      max-height: 220px; overflow-y: auto; padding-left: 1.2rem;
+    }
+    .log-box li { margin-bottom: 0.35rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Visualisasi Agglomerative Clustering</h1>
+      <p>Belajar tahap demi tahap menghitung matriks jarak, menggabungkan cluster, menggambar dendrogram, dan menentukan jumlah cluster optimal</p>
+    </header>
+
+    <div class="controls">
+      <div class="control-group">
+        <label for="linkageSelect">Linkage:</label>
+        <select id="linkageSelect">
+          <option value="complete">Complete Linkage (Max)</option>
+          <option value="single">Single Linkage (Min)</option>
+          <option value="average">Average Linkage</option>
+        </select>
+
+        <button class="secondary" id="resetBtn">Reset Contoh Data</button>
+        <button class="secondary" id="clearBtn">Kosongkan Titik</button>
+      </div>
+
+      <div class="control-group">
+        <button class="secondary" id="prevBtn">← Sebelumnya</button>
+        <button class="primary" id="nextBtn">Langkah Berikutnya →</button>
+        <button class="secondary" id="endBtn">Lompat ke Selesai</button>
+      </div>
+    </div>
+
+    <div class="status-banner" id="statusBanner"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Scatter Plot Data & Cluster</h2>
+        <div class="sub">Klik di area grafik untuk menambah titik data baru (maks. 12 titik agar matriks tetap rapi).</div>
+        <svg id="scatterSvg" class="plot" viewBox="0 0 500 320"></svg>
+      </div>
+
+      <div class="card">
+        <h2>Dendrogram Interaktif</h2>
+        <div class="sub">Garis merah putus-putus memotong dendrogram untuk menentukan jumlah cluster (k).</div>
+        <svg id="dendroSvg" class="plot" viewBox="0 0 500 320"></svg>
+        <div class="cut-panel">
+          <label for="cutSlider">Garis Potong (h):</label>
+          <input type="range" id="cutSlider" min="0" max="100" step="0.1" value="50" />
+          <span class="badge" id="kBadge">k = 1</span>
+          <button class="secondary" id="optimalBtn">Pilih Optimal (Max Gap)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Matriks Jarak (Euclidean)</h2>
+        <div class="sub">Hijau = jarak terkecil (akan digabung) • Kuning = jarak hasil pembaruan linkage</div>
+        <div class="matrix-wrap" id="matrixContainer"></div>
+      </div>
+
+      <div class="card">
+        <h2>Log Tahapan Penggabungan</h2>
+        <div class="sub">Riwayat setiap iterasi beserta jarak penggabungan dan selisih (gap)</div>
+        <ol class="log-box" id="logList"></ol>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const COLORS = ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#4f46e5", "#ea580c", "#0d9488", "#9333ea"];
+    const DEFAULT_POINTS = [
+      { id: 0, label: "A", x: 1.5, y: 2.0 },
+      { id: 1, label: "B", x: 2.2, y: 2.8 },
+      { id: 2, label: "C", x: 2.8, y: 1.5 },
+      { id: 3, label: "D", x: 7.0, y: 7.5 },
+      { id: 4, label: "E", x: 7.8, y: 8.2 },
+      { id: 5, label: "F", x: 8.5, y: 6.5 }
+    ];
+
+    let points = JSON.parse(JSON.stringify(DEFAULT_POINTS));
+    let steps = [];
+    let currentStep = 0;
+    let maxHeight = 10;
+    let cutHeight = 10;
+
+    const linkageSelect = document.getElementById("linkageSelect");
+    const statusBanner = document.getElementById("statusBanner");
+    const scatterSvg = document.getElementById("scatterSvg");
+    const dendroSvg = document.getElementById("dendroSvg");
+    const matrixContainer = document.getElementById("matrixContainer");
+    const logList = document.getElementById("logList");
+    const cutSlider = document.getElementById("cutSlider");
+    const kBadge = document.getElementById("kBadge");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const endBtn = document.getElementById("endBtn");
+
+    function euclidean(p1, p2) {
+      return Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    }
+
+    function clusterDistance(c1, c2, linkage) {
+      const dists = [];
+      for (const i of c1.members) {
+        for (const j of c2.members) {
+          dists.push(euclidean(points[i], points[j]));
+        }
+      }
+      if (linkage === "single") return Math.min(...dists);
+      if (linkage === "complete") return Math.max(...dists);
+      return dists.reduce((a, b) => a + b, 0) / dists.length;
+    }
+
+    function computeSteps() {
+      steps = [];
+      const linkage = linkageSelect.value;
+      if (points.length === 0) {
+        steps.push({
+          clusters: [], matrix: [], mergePair: null, updatedIdx: -1,
+          mergeHistory: [], message: "Belum ada titik data. Klik pada area Scatter Plot untuk menambahkan titik."
+        });
+        currentStep = 0;
+        return;
+      }
+
+      let clusters = points.map((p, i) => ({
+        label: p.label,
+        members: [i],
+        height: 0,
+        left: null,
+        right: null
+      }));
+      let mergeHistory = [];
+
+      const buildMatrix = (cls) => cls.map((a, i) => cls.map((b, j) => i === j ? 0 : clusterDistance(a, b, linkage)));
+
+      // Step 0: Matriks jarak awal
+      let mat = buildMatrix(clusters);
+      steps.push({
+        clusters: JSON.parse(JSON.stringify(clusters)),
+        matrix: mat,
+        mergePair: null,
+        updatedIdx: -1,
+        mergeHistory: [],
+        message: `<strong>Tahap 1 (Inisialisasi):</strong> Setiap titik dianggap sebagai 1 cluster tunggal. Matriks jarak Euclidean awal (${clusters.length}×${clusters.length}) telah dihitung.`
+      });
+
+      while (clusters.length > 1) {
+        // Cari pasangan jarak terkecil
+        let minD = Infinity, bi = 0, bj = 1;
+        for (let i = 0; i < mat.length; i++) {
+          for (let j = i + 1; j < mat.length; j++) {
+            if (mat[i][j] < minD) {
+              minD = mat[i][j];
+              bi = i; bj = j;
+            }
+          }
+        }
+
+        const cA = clusters[bi];
+        const cB = clusters[bj];
+
+        // Sub-step A: Highlight pasangan terpilih
+        steps.push({
+          clusters: JSON.parse(JSON.stringify(clusters)),
+          matrix: mat.map(r => [...r]),
+          mergePair: [bi, bj],
+          updatedIdx: -1,
+          mergeHistory: JSON.parse(JSON.stringify(mergeHistory)),
+          message: `<strong>Pilih Cluster Terdekat:</strong> Pasangan <strong>${cA.label}</strong> dan <strong>${cB.label}</strong> memiliki jarak terkecil yaitu <strong>${minD.toFixed(2)}</strong>. Keduanya akan digabung.`
+        });
+
+        // Gabungkan cluster
+        const merged = {
+          label: `(${cA.label},${cB.label})`,
+          members: [...cA.members, ...cB.members],
+          height: minD,
+          left: JSON.parse(JSON.stringify(cA)),
+          right: JSON.parse(JSON.stringify(cB))
+        };
+        mergeHistory.push({ a: cA.label, b: cB.label, merged: merged.label, height: minD });
+
+        const nextClusters = [];
+        for (let i = 0; i < clusters.length; i++) {
+          if (i !== bi && i !== bj) nextClusters.push(clusters[i]);
+        }
+        nextClusters.push(merged);
+        const updatedIdx = nextClusters.length - 1;
+
+        clusters = nextClusters;
+        mat = buildMatrix(clusters);
+
+        const linkageName = linkage === "complete" ? "Complete Linkage (Max)" : linkage === "single" ? "Single Linkage (Min)" : "Average Linkage";
+
+        // Sub-step B: Update matriks & dendrogram
+        steps.push({
+          clusters: JSON.parse(JSON.stringify(clusters)),
+          matrix: mat.map(r => [...r]),
+          mergePair: null,
+          updatedIdx: clusters.length > 1 ? updatedIdx : -1,
+          mergeHistory: JSON.parse(JSON.stringify(mergeHistory)),
+          message: clusters.length > 1
+            ? `<strong>Update Matriks (${linkageName}):</strong> Cluster <strong>${cA.label}</strong> & <strong>${cB.label}</strong> digabung menjadi <strong>${merged.label}</strong> (jarak ${minD.toFixed(2)}). Baris/kolom kuning menunjukkan jarak terbaru.`
+            : `<strong>Selesai!</strong> Semua titik telah tergabung menjadi 1 cluster utuh <strong>${merged.label}</strong>. Gunakan garis potong pada Dendrogram untuk memilih jumlah cluster optimal.`
+        });
+      }
+
+      maxHeight = Math.max(1, ...mergeHistory.map(m => m.height)) * 1.15;
+      cutSlider.max = maxHeight.toFixed(2);
+      cutHeight = maxHeight * 0.55;
+      cutSlider.value = cutHeight.toFixed(2);
+      currentStep = 0;
+    }
+
+    function getClustersAtCut(rootClusters, h) {
+      const result = [];
+      function traverse(node) {
+        if (!node.left || node.height <= h) {
+          result.push(node.members);
+        } else {
+          traverse(node.left);
+          traverse(node.right);
+        }
+      }
+      for (const c of rootClusters) traverse(c);
+      return result;
+    }
+
+    function renderScatter(step) {
+      const W = 500, H = 320, pad = 34;
+      const sx = x => pad + (x / 10) * (W - 2 * pad);
+      const sy = y => H - pad - (y / 10) * (H - 2 * pad);
+
+      let html = "";
+      // Grid
+      for (let i = 0; i <= 10; i += 2) {
+        html += `<line x1="${sx(i)}" y1="${pad}" x2="${sx(i)}" y2="${H - pad}" stroke="#e5e7eb" stroke-width="1"/>`;
+        html += `<line x1="${pad}" y1="${sy(i)}" x2="${W - pad}" y2="${sy(i)}" stroke="#e5e7eb" stroke-width="1"/>`;
+        html += `<text x="${sx(i)}" y="${H - pad + 16}" font-size="10" text-anchor="middle" fill="#6b7280">${i}</text>`;
+        html += `<text x="${pad - 10}" y="${sy(i) + 3}" font-size="10" text-anchor="end" fill="#6b7280">${i}</text>`;
+      }
+
+      // Garis highlight pasangan yang akan digabung
+      if (step.mergePair) {
+        const [i, j] = step.mergePair;
+        const c1 = step.clusters[i], c2 = step.clusters[j];
+        const avg = ms => ({
+          x: ms.reduce((a, b) => a + points[b].x, 0) / ms.length,
+          y: ms.reduce((a, b) => a + points[b].y, 0) / ms.length
+        });
+        const p1 = avg(c1.members), p2 = avg(c2.members);
+        html += `<line x1="${sx(p1.x)}" y1="${sy(p1.y)}" x2="${sx(p2.x)}" y2="${sy(p2.y)}" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="6,4"/>`;
+      }
+
+      // Pewarnaan berdasarkan garis potong dendrogram
+      const groups = getClustersAtCut(step.clusters, cutHeight);
+      kBadge.textContent = `k = ${groups.length} cluster`;
+      const pointColor = {};
+      groups.forEach((members, gi) => {
+        members.forEach(m => pointColor[m] = COLORS[gi % COLORS.length]);
+      });
+
+      points.forEach((p, idx) => {
+        const col = pointColor[idx] || "#2563eb";
+        html += `<circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="8.5" fill="${col}" stroke="#fff" stroke-width="2"/>`;
+        html += `<text x="${sx(p.x)}" y="${sy(p.y) - 12}" font-size="11" font-weight="700" text-anchor="middle" fill="#111827">${p.label}</text>`;
+      });
+
+      scatterSvg.innerHTML = html;
+    }
+
+    function renderDendrogram(step) {
+      const W = 500, H = 320, padL = 46, padR = 20, padT = 24, padB = 34;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const sy = h => H - padB - (h / maxHeight) * plotH;
+
+      let html = "";
+      // Sumbu Y
+      html += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#9ca3af" stroke-width="1"/>`;
+      const ticks = 5;
+      for (let t = 0; t <= ticks; t++) {
+        const val = (maxHeight / ticks) * t;
+        html += `<line x1="${padL - 4}" y1="${sy(val)}" x2="${W - padR}" y2="${sy(val)}" stroke="#f3f4f6" stroke-width="1"/>`;
+        html += `<text x="${padL - 8}" y="${sy(val) + 3}" font-size="10" text-anchor="end" fill="#6b7280">${val.toFixed(1)}</text>`;
+      }
+
+      // Hitung posisi X daun berdasarkan urutan traversal dari step.clusters
+      const leafOrder = [];
+      function collectLeaves(node) {
+        if (!node.left) leafOrder.push(node.members[0]);
+        else { collectLeaves(node.left); collectLeaves(node.right); }
+      }
+      step.clusters.forEach(collectLeaves);
+
+      const leafX = {};
+      leafOrder.forEach((mIdx, i) => {
+        leafX[mIdx] = padL + ((i + 0.5) / Math.max(1, leafOrder.length)) * plotW;
+      });
+
+      function drawNode(node) {
+        if (!node.left) {
+          const x = leafX[node.members[0]];
+          html += `<text x="${x}" y="${H - padB + 16}" font-size="11" font-weight="600" text-anchor="middle" fill="#111827">${points[node.members[0]].label}</text>`;
+          return x;
+        }
+        const x1 = drawNode(node.left);
+        const x2 = drawNode(node.right);
+        const y1 = sy(node.left.height);
+        const y2 = sy(node.right.height);
+        const ym = sy(node.height);
+        html += `<path d="M ${x1} ${y1} L ${x1} ${ym} L ${x2} ${ym} L ${x2} ${y2}" fill="none" stroke="#2563eb" stroke-width="2.2"/>`;
+        html += `<text x="${(x1 + x2) / 2}" y="${ym - 4}" font-size="9" text-anchor="middle" fill="#1e40af">${node.height.toFixed(2)}</text>`;
+        return (x1 + x2) / 2;
+      }
+      step.clusters.forEach(drawNode);
+
+      // Garis potong (cut-off)
+      const cy = sy(Math.min(cutHeight, maxHeight));
+      html += `<line x1="${padL}" y1="${cy}" x2="${W - padR}" y2="${cy}" stroke="#dc2626" stroke-width="2" stroke-dasharray="6,4"/>`;
+      html += `<text x="${W - padR - 4}" y="${cy - 5}" font-size="10" font-weight="600" text-anchor="end" fill="#dc2626">h = ${cutHeight.toFixed(2)}</text>`;
+
+      dendroSvg.innerHTML = html;
+    }
+
+    function renderMatrix(step) {
+      const cls = step.clusters;
+      if (cls.length === 0) { matrixContainer.innerHTML = "<p class='sub'>Tidak ada data.</p>"; return; }
+      let html = "<table class='matrix'><thead><tr><th></th>";
+      cls.forEach(c => html += `<th>${c.label}</th>`);
+      html += "</tr></thead><tbody>";
+
+      step.matrix.forEach((row, i) => {
+        html += `<tr><th>${cls[i].label}</th>`;
+        row.forEach((val, j) => {
+          if (i === j) {
+            html += `<td class="diag">0.00</td>`;
+          } else {
+            const isMin = step.mergePair && ((step.mergePair[0] === i && step.mergePair[1] === j) || (step.mergePair[0] === j && step.mergePair[1] === i));
+            const isUpdated = step.updatedIdx !== -1 && (i === step.updatedIdx || j === step.updatedIdx);
+            const clsName = isMin ? "min-cell" : (isUpdated ? "updated-cell" : "");
+            html += `<td class="${clsName}">${val.toFixed(2)}</td>`;
+          }
+        });
+        html += "</tr>";
+      });
+      html += "</tbody></table>";
+      matrixContainer.innerHTML = html;
+    }
+
+    function renderLog(step) {
+      if (step.mergeHistory.length === 0) {
+        logList.innerHTML = "<li>Belum ada penggabungan cluster. Klik <strong>Langkah Berikutnya</strong> untuk memulai.</li>";
+        return;
+      }
+      logList.innerHTML = step.mergeHistory.map((m, idx) => {
+        const prevH = idx === 0 ? 0 : step.mergeHistory[idx - 1].height;
+        const gap = m.height - prevH;
+        return `<li>Gabung <strong>${m.a}</strong> + <strong>${m.b}</strong> → <strong>${m.merged}</strong> pada jarak <strong>${m.height.toFixed(2)}</strong> (selisih/gap: +${gap.toFixed(2)})</li>`;
+      }).join("");
+    }
+
+    function render() {
+      const step = steps[currentStep];
+      statusBanner.innerHTML = step.message;
+      prevBtn.disabled = currentStep === 0;
+      nextBtn.disabled = currentStep >= steps.length - 1;
+      endBtn.disabled = currentStep >= steps.length - 1;
+      renderScatter(step);
+      renderDendrogram(step);
+      renderMatrix(step);
+      renderLog(step);
+    }
+
+    // Events
+    prevBtn.onclick = () => { if (currentStep > 0) { currentStep--; render(); } };
+    nextBtn.onclick = () => { if (currentStep < steps.length - 1) { currentStep++; render(); } };
+    endBtn.onclick = () => { currentStep = steps.length - 1; render(); };
+    linkageSelect.onchange = () => { computeSteps(); render(); };
+    cutSlider.oninput = (e) => { cutHeight = parseFloat(e.target.value); render(); };
+
+    document.getElementById("optimalBtn").onclick = () => {
+      currentStep = steps.length - 1;
+      const hist = steps[currentStep].mergeHistory;
+      if (hist.length === 0) return;
+      let maxGap = -1, cut = hist[0].height / 2;
+      for (let i = 0; i < hist.length; i++) {
+        const prevH = i === 0 ? 0 : hist[i - 1].height;
+        const gap = hist[i].height - prevH;
+        if (gap > maxGap) {
+          maxGap = gap;
+          cut = (prevH + hist[i].height) / 2;
+        }
+      }
+      cutHeight = cut;
+      cutSlider.value = cut.toFixed(2);
+      render();
+    };
+
+    document.getElementById("resetBtn").onclick = () => {
+      points = JSON.parse(JSON.stringify(DEFAULT_POINTS));
+      computeSteps(); render();
+    };
+    document.getElementById("clearBtn").onclick = () => {
+      points = [];
+      computeSteps(); render();
+    };
+
+    scatterSvg.onclick = (e) => {
+      if (points.length >= 12) return;
+      const rect = scatterSvg.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * 500;
+      const py = ((e.clientY - rect.top) / rect.height) * 320;
+      const pad = 34;
+      const x = Math.max(0.2, Math.min(9.8, ((px - pad) / (500 - 2 * pad)) * 10));
+      const y = Math.max(0.2, Math.min(9.8, ((320 - pad - py) / (320 - 2 * pad)) * 10));
+      const label = String.fromCharCode(65 + points.length);
+      points.push({ id: points.length, label, x, y });
+      computeSteps(); render();
+    };
+
+    computeSteps();
+    render();
+  </script>
+</body>
+</html>
