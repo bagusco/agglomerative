@@ -97,7 +97,7 @@
           <option value="average">Average Linkage</option>
         </select>
 
-        <button class="secondary" id="resetBtn">Reset Contoh Data</button>
+        <button class="secondary" id="resetBtn">Ganti Data (2 Cluster Jelas)</button>
         <button class="secondary" id="clearBtn">Kosongkan Titik</button>
       </div>
 
@@ -147,16 +147,53 @@
 
   <script>
     const COLORS = ["#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#4f46e5", "#ea580c", "#0d9488", "#9333ea"];
-    const DEFAULT_POINTS = [
-      { id: 0, label: "A", x: 1.5, y: 2.0 },
-      { id: 1, label: "B", x: 2.2, y: 2.8 },
-      { id: 2, label: "C", x: 2.8, y: 1.5 },
-      { id: 3, label: "D", x: 7.0, y: 7.5 },
-      { id: 4, label: "E", x: 7.8, y: 8.2 },
-      { id: 5, label: "F", x: 8.5, y: 6.5 }
+
+    const PRESETS = [
+      {
+        name: "2 Cluster Jelas",
+        points: [
+          { id: 0, label: "A", x: 1.5, y: 2.0 },
+          { id: 1, label: "B", x: 2.2, y: 2.8 },
+          { id: 2, label: "C", x: 2.8, y: 1.5 },
+          { id: 3, label: "D", x: 7.0, y: 7.5 },
+          { id: 4, label: "E", x: 7.8, y: 8.2 },
+          { id: 5, label: "F", x: 8.5, y: 6.5 }
+        ]
+      },
+      {
+        name: "3 Cluster Kompak",
+        points: [
+          { id: 0, label: "A", x: 1.5, y: 7.5 },
+          { id: 1, label: "B", x: 2.3, y: 8.2 },
+          { id: 2, label: "C", x: 2.8, y: 6.8 },
+          { id: 3, label: "D", x: 5.0, y: 2.0 },
+          { id: 4, label: "E", x: 5.8, y: 2.7 },
+          { id: 5, label: "F", x: 4.5, y: 3.1 },
+          { id: 6, label: "G", x: 8.0, y: 7.8 },
+          { id: 7, label: "H", x: 8.8, y: 6.5 },
+          { id: 8, label: "I", x: 7.5, y: 6.2 }
+        ]
+      },
+      {
+        name: "Rantai / Berdekatan",
+        points: [
+          { id: 0, label: "A", x: 1.5, y: 5.0 },
+          { id: 1, label: "B", x: 2.6, y: 5.3 },
+          { id: 2, label: "C", x: 3.7, y: 4.8 },
+          { id: 3, label: "D", x: 4.9, y: 5.2 },
+          { id: 4, label: "E", x: 6.1, y: 4.9 },
+          { id: 5, label: "F", x: 7.4, y: 5.4 },
+          { id: 6, label: "G", x: 8.6, y: 5.0 }
+        ]
+      },
+      {
+        name: "Acak (8 titik)",
+        random: true
+      }
     ];
 
-    let points = JSON.parse(JSON.stringify(DEFAULT_POINTS));
+    let presetIndex = 0;
+    let points = JSON.parse(JSON.stringify(PRESETS[0].points));
     let steps = [];
     let currentStep = 0;
     let maxHeight = 10;
@@ -173,6 +210,7 @@
     const prevBtn = document.getElementById("prevBtn");
     const nextBtn = document.getElementById("nextBtn");
     const endBtn = document.getElementById("endBtn");
+    const resetBtn = document.getElementById("resetBtn");
 
     function euclidean(p1, p2) {
       return Math.hypot(p1.x - p2.x, p1.y - p2.y);
@@ -188,6 +226,19 @@
       if (linkage === "single") return Math.min(...dists);
       if (linkage === "complete") return Math.max(...dists);
       return dists.reduce((a, b) => a + b, 0) / dists.length;
+    }
+
+    function generateRandomPoints(count = 8) {
+      const arr = [];
+      for (let i = 0; i < count; i++) {
+        arr.push({
+          id: i,
+          label: String.fromCharCode(65 + i),
+          x: +(0.8 + Math.random() * 8.4).toFixed(1),
+          y: +(0.8 + Math.random() * 8.4).toFixed(1)
+        });
+      }
+      return arr;
     }
 
     function computeSteps() {
@@ -225,7 +276,6 @@
       });
 
       while (clusters.length > 1) {
-        // Cari pasangan jarak terkecil
         let minD = Infinity, bi = 0, bj = 1;
         for (let i = 0; i < mat.length; i++) {
           for (let j = i + 1; j < mat.length; j++) {
@@ -311,7 +361,6 @@
       const sy = y => H - pad - (y / 10) * (H - 2 * pad);
 
       let html = "";
-      // Grid
       for (let i = 0; i <= 10; i += 2) {
         html += `<line x1="${sx(i)}" y1="${pad}" x2="${sx(i)}" y2="${H - pad}" stroke="#e5e7eb" stroke-width="1"/>`;
         html += `<line x1="${pad}" y1="${sy(i)}" x2="${W - pad}" y2="${sy(i)}" stroke="#e5e7eb" stroke-width="1"/>`;
@@ -319,7 +368,6 @@
         html += `<text x="${pad - 10}" y="${sy(i) + 3}" font-size="10" text-anchor="end" fill="#6b7280">${i}</text>`;
       }
 
-      // Garis highlight pasangan yang akan digabung
       if (step.mergePair) {
         const [i, j] = step.mergePair;
         const c1 = step.clusters[i], c2 = step.clusters[j];
@@ -331,7 +379,6 @@
         html += `<line x1="${sx(p1.x)}" y1="${sy(p1.y)}" x2="${sx(p2.x)}" y2="${sy(p2.y)}" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="6,4"/>`;
       }
 
-      // Pewarnaan berdasarkan garis potong dendrogram
       const groups = getClustersAtCut(step.clusters, cutHeight);
       kBadge.textContent = `k = ${groups.length} cluster`;
       const pointColor = {};
@@ -355,7 +402,6 @@
       const sy = h => H - padB - (h / maxHeight) * plotH;
 
       let html = "";
-      // Sumbu Y
       html += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#9ca3af" stroke-width="1"/>`;
       const ticks = 5;
       for (let t = 0; t <= ticks; t++) {
@@ -364,7 +410,6 @@
         html += `<text x="${padL - 8}" y="${sy(val) + 3}" font-size="10" text-anchor="end" fill="#6b7280">${val.toFixed(1)}</text>`;
       }
 
-      // Hitung posisi X daun berdasarkan urutan traversal dari step.clusters
       const leafOrder = [];
       function collectLeaves(node) {
         if (!node.left) leafOrder.push(node.members[0]);
@@ -394,7 +439,6 @@
       }
       step.clusters.forEach(drawNode);
 
-      // Garis potong (cut-off)
       const cy = sy(Math.min(cutHeight, maxHeight));
       html += `<line x1="${padL}" y1="${cy}" x2="${W - padR}" y2="${cy}" stroke="#dc2626" stroke-width="2" stroke-dasharray="6,4"/>`;
       html += `<text x="${W - padR - 4}" y="${cy - 5}" font-size="10" font-weight="600" text-anchor="end" fill="#dc2626">h = ${cutHeight.toFixed(2)}</text>`;
@@ -451,7 +495,6 @@
       renderLog(step);
     }
 
-    // Events
     prevBtn.onclick = () => { if (currentStep > 0) { currentStep--; render(); } };
     nextBtn.onclick = () => { if (currentStep < steps.length - 1) { currentStep++; render(); } };
     endBtn.onclick = () => { currentStep = steps.length - 1; render(); };
@@ -476,13 +519,21 @@
       render();
     };
 
-    document.getElementById("resetBtn").onclick = () => {
-      points = JSON.parse(JSON.stringify(DEFAULT_POINTS));
-      computeSteps(); render();
+    resetBtn.onclick = () => {
+      presetIndex = (presetIndex + 1) % PRESETS.length;
+      const preset = PRESETS[presetIndex];
+      points = preset.random
+        ? generateRandomPoints(8)
+        : JSON.parse(JSON.stringify(preset.points));
+      resetBtn.textContent = `Ganti Data (${preset.name})`;
+      computeSteps();
+      render();
     };
+
     document.getElementById("clearBtn").onclick = () => {
       points = [];
-      computeSteps(); render();
+      computeSteps();
+      render();
     };
 
     scatterSvg.onclick = (e) => {
@@ -495,7 +546,8 @@
       const y = Math.max(0.2, Math.min(9.8, ((320 - pad - py) / (320 - 2 * pad)) * 10));
       const label = String.fromCharCode(65 + points.length);
       points.push({ id: points.length, label, x, y });
-      computeSteps(); render();
+      computeSteps();
+      render();
     };
 
     computeSteps();
